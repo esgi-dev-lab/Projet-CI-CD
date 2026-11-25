@@ -3,22 +3,53 @@ name: Release
 on:
   push:
     tags:
-      - "v*.*.*"
+      - "v*"
+
+env:
+  # nom de l'image en minuscules, obligatoire sur ghcr
+  IMAGE: ghcr.io/alexandresag/projet-ci-cd
 
 jobs:
-  metadata:
+  release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Calcul des tags de l'image
-        id: meta
-        uses: docker/metadata-action@v5
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v7
         with:
-          images: ghcr.io/alexandresag/projet-ci-cd
-          tags: |
-            type=semver,pattern={{version}}
-            type=sha,prefix=sha-
+          node-version: 24.18.0
+          cache: pnpm
 
-      - name: Affichage
-        run: echo "${{ steps.meta.outputs.tags }}"
+      - name: Installer les dépendances
+        run: pnpm install --frozen-lockfile
+
+      - name: Lancer les tests
+        run: pnpm --filter front test:unit --run
+
+      - name: Connexion à ghcr.io
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build et push de l'image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: services/front/Dockerfile
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.ref_name }}
+
+      - name: Résumé
+        if: always()
+        run: |
+          echo "## Release ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Image : \`${{ env.IMAGE }}:${{ github.ref_name }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Commit : \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- Statut : ${{ job.status }}" >> $GITHUB_STEP_SUMMARY
