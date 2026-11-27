@@ -1,0 +1,104 @@
+#!/bin/bash
+set -euo pipefail
+
+CONF_DIR=/opt/cicd/projet-ci-cd
+source "$CONF_DIR/config"
+SERVICE="${STACK}_app"
+LOG=/var/log/cicd-deploy.log
+HISTORY="$CONF_DIR/history"
+TIMEOUT=240
+
+log() { echo "[$(date '+%F %T')] $*" | tee -a "$LOG" >&2; }
+die() { log "ERREUR: $*"; exit 1; }
+
+action="${1:-}"
+version="${2:-}"
+[ $# -le 2 ] || die "trop d'arguments"
+
+check_version() {
+  [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "version invalide '$version' (attendu vX.Y.Z)"
+}
+
+registry_login() {
+  if [ -s "$CONF_DIR/ghcr-token" ]; then
+    docker login ghcr.io -u "$GHCR_USER" --password-stdin < "$CONF_DIR/ghcr-token" > /dev/null
+  fi
+}
+
+current_image() {
+  docker service inspect "$SERVICE" --format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' 2>/dev/null | cut -d@ -f1 || true
+}
+
+wait_converged() {
+  local start=$SECONDS state replicas
+  while (( SECONDS - start < TIMEOUT )); do
+    state=$(docker service inspect "$SERVICE" --format '{{if .UpdateStatus}}{{.UpdateStatus.State}}{{end}}')
+    replicas=$(docker service ls --filter "name=$SERVICE" --format '{{.Replicas}}' | awk '{print $1}')
+    case "$state" in
+      rollback_completed) log "rollback automatique effectué, image en service : $(current_image)"; return 2 ;;
+      rollback_paused|paused) log "mise à jour en pause ($state)"; return 1 ;;
+      updating|rollback_started) ;;
+      *) [ "$replicas" = "1/1" ] && return 0 ;;
+    esac
+    sleep 3
+  done
+  log "délai dépassé (${TIMEOUT}s), état=$state replicas=$replicas"
+  return 1
+}
+
+record_ok() {
+  local v="${1##*:}"
+  touch "$HISTORY"
+  [ "$(tail -n1 "$HISTORY")" = "$v" ] || echo "$v" >> "$HISTORY"
+}
+
+do_deploy() {
+  local v="$1"
+  registry_login
+  log "déploiement $IMAGE:$v (avant : $(current_image))"
+  IMAGE="$IMAGE" VERSION="$v" TARGET_PORT="$TARGET_PORT" PUBLISHED_PORT="$PUBLISHED_PORT" \
+    docker stack deploy -c "$CONF_DIR/stack.yml" --with-registry-auth --detach=true "$STACK" > /dev/null
+  sleep 2
+  local rc=0; wait_converged || rc=$?
+  [ $rc -eq 0 ] && { record_ok "$v"; log "OK : $(current_image) en service"; }
+  return $rc
+}
+
+cleanup() {
+  docker secret ls --format '{{.Name}}' | grep '^appenv_v' | sort -V | head -n -5 | xargs -r docker secret rm > /dev/null 2>&1 || true
+  docker image ls "$IMAGE" --format '{{.Tag}}' | sort -V | head -n -5 | sed "s|^|$IMAGE:|" | xargs -r docker image rm > /dev/null 2>&1 || true
+}
+
+case "$action" in
+  deploy)
+    check_version
+    env_content=$(timeout 10 cat || true)
+    if ! docker secret inspect "appenv_$version" > /dev/null 2>&1; then
+      printf '%s' "$env_content" | docker secret create "appenv_$version" - > /dev/null
+      log "secret appenv_$version créé"
+    fi
+    rc=0; do_deploy "$version" || rc=$?
+    cleanup
+    exit $rc
+    ;;
+  rollback)
+    [ -z "$version" ] || die "rollback ne prend pas de version (pour une version précise : deploy vX.Y.Z)"
+    running="$(current_image)"; running="${running##*:}"
+    target=$(grep -vx "$running" "$HISTORY" 2>/dev/null | tail -n1 || true)
+    [ -n "$target" ] || die "aucune version saine précédente dans l'historique"
+    log "rollback manuel : $running -> $target"
+    rc=0; do_deploy "$target" || rc=$?
+    exit $rc
+    ;;
+  status)
+    echo "image : $(current_image)"
+    docker service ps "$SERVICE" --format '{{.Name}} {{.Image}} {{.CurrentState}} {{.Error}}' | head -10
+    ;;
+  versions)
+    echo "déployées avec succès (ancienne -> récente) :"
+    cat "$HISTORY" 2>/dev/null || true
+    ;;
+  *)
+    die "commande inconnue '$action' (deploy vX.Y.Z | rollback | status | versions)"
+    ;;
+esac

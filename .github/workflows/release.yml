@@ -53,3 +53,9 @@ jobs:
           echo "- Image : \`${{ env.IMAGE }}:${{ github.ref_name }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- Commit : \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- Statut : ${{ job.status }}" >> $GITHUB_STEP_SUMMARY
+  deploy:
+    needs: release
+    uses: ./.github/workflows/deploy.yml
+    with:
+      version: ${{ github.ref_name }}
+    secrets: inherit
