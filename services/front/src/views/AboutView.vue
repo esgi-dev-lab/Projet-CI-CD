@@ -1,6 +1,7 @@
 <template>
   <div class="about">
-    <h1>This is an about page</h1>
+    <h2>À propos</h2>
+    <p>Application Vue conteneurisée pour le projet de CI/CD.</p>
   </div>
 </template>
 
@@ -9,7 +10,8 @@
   .about {
     min-height: 100vh;
     display: flex;
-    align-items: center;
+    flex-direction: column;
+    justify-content: center;
   }
 }
 </style>
