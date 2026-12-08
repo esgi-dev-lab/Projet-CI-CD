@@ -41,7 +41,10 @@ jobs:
           container=$(docker run --detach --publish 127.0.0.1::80 projet-ci-cd:ci)
           trap 'docker rm --force "$container" >/dev/null' EXIT
           address=$(docker port "$container" 80/tcp)
-          curl --fail --silent --show-error --retry 10 --retry-connrefused "http://$address/" > home.html
+          # Le port peut être ouvert avant que Nginx soit prêt à répondre.
+          curl --fail --silent --show-error --max-time 5 \
+            --retry 10 --retry-delay 1 --retry-all-errors \
+            --output home.html "http://$address/"
           curl --fail --silent --show-error "http://$address/about" > about.html
           cmp home.html about.html
           asset=$(sed -nE 's/.*src="(\/assets\/[^"]+\.js)".*/\1/p' home.html)
