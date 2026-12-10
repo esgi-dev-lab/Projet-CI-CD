@@ -7,7 +7,7 @@ on:
 
 env:
   # nom de l'image en minuscules, obligatoire sur ghcr
-  IMAGE: ghcr.io/alexandresag/projet-ci-cd
+  IMAGE: ghcr.io/esgi-dev-lab/projet-ci-cd
 
 jobs:
   release:
@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
       - uses: actions/setup-node@v7
         with:
@@ -29,7 +29,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Lancer les tests
-        run: pnpm --filter front test:unit --run
+        run: pnpm --filter front test:unit
 
       - name: Connexion à ghcr.io
         uses: docker/login-action@v4
@@ -42,7 +42,6 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: services/front/Dockerfile
           push: true
           tags: ${{ env.IMAGE }}:${{ github.ref_name }}
 
