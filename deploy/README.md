@@ -1,6 +1,6 @@
 # Déploiement (personne C)
 
-`git tag vX.Y.Z && git push --tags` → `release.yml` (tests, image `ghcr.io/alexandresag/projet-ci-cd:vX.Y.Z`) → `deploy.yml` (SSH sur le manager Swarm, `docker stack deploy`).
+`git tag vX.Y.Z && git push --tags` → `release.yml` (tests, image `ghcr.io/esgi-dev-lab/projet-ci-cd:vX.Y.Z`) → `deploy.yml` (SSH sur le manager Swarm, `docker stack deploy`).
 
 En ligne : https://cicd.173-249-39-132.sslip.io
 

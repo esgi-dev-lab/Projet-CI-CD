@@ -1,5 +1,5 @@
 STACK=projet-ci-cd
-IMAGE=ghcr.io/alexandresag/projet-ci-cd
+IMAGE=ghcr.io/esgi-dev-lab/projet-ci-cd
 TARGET_PORT=80
 PUBLISHED_PORT=8090
 GHCR_USER=izigower
