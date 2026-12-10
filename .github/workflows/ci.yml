@@ -44,7 +44,9 @@ jobs:
           # Le port peut être ouvert avant que Nginx soit prêt à répondre.
           curl --fail --silent --show-error --max-time 5 \
             --retry 10 --retry-delay 1 --retry-all-errors \
-            --output home.html "http://$address/"
+            --output health.txt "http://$address/health"
+          grep -qx 'ok' health.txt
+          curl --fail --silent --show-error "http://$address/" > home.html
           curl --fail --silent --show-error "http://$address/about" > about.html
           cmp home.html about.html
           asset=$(sed -nE 's/.*src="(\/assets\/[^"]+\.js)".*/\1/p' home.html)
