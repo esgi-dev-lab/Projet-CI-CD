@@ -6,7 +6,7 @@ const counter = useCounterStore()
 
 <template>
   <main>
-    <h2>Compteur</h2>
+    <h2>Compteur (v0.2.0)</h2>
     <p role="status">Valeur : {{ counter.count }}</p>
     <button type="button" @click="counter.increment">Incrémenter</button>
   </main>
